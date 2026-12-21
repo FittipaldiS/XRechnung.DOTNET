@@ -95,7 +95,18 @@ namespace XRechnung.NET.Model
         [XmlElement("DueDate", Namespace = UblNs.Cbc, Order = 5)]
         public Date? DueDate { get; set; }
 
-        /// <summary>BT-3 Invoice type code (380 invoice, 384 corrected invoice, 389 self-billed ...).</summary>
+        /// <summary>
+        /// BT-3 Invoice type code (UNTDID 1001): says what kind of document this is.
+        /// <list type="bullet">
+        ///   <item><description><c>380</c> Commercial invoice (Rechnung), the default.</description></item>
+        ///   <item><description><c>381</c> Credit note (kaufmännische Gutschrift). Amounts stay positive; no reference to an earlier invoice required.</description></item>
+        ///   <item><description><c>384</c> Corrected invoice (Rechnungsberichtigung). Requires the preceding invoice reference (BG-3, <see cref="BillingReferences"/>).</description></item>
+        ///   <item><description><c>389</c> Self-billed invoice (Gutschrift according to § 14 (2) sentence 2 UStG), issued by the buyer.</description></item>
+        ///   <item><description><c>326</c> Partial invoice; <c>875</c>, <c>876</c>, <c>877</c> partial and final construction invoices.</description></item>
+        /// </list>
+        /// Mandatory (BR-04). XRechnung accepts only the codes above (BR-DE-17).
+        /// </summary>
+        /// <example><code>invoice.InvoiceTypeCode = "381"; // credit note</code></example>
         [XmlElement("InvoiceTypeCode", Namespace = UblNs.Cbc, Order = 6)]
         public string InvoiceTypeCode { get; set; } = "380";
 
