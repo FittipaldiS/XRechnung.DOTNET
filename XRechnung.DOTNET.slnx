@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="XRechnung.NET/Test/XRechnung.NET.Tests.csproj" />
   <Project Path="XRechnung.NET/XRechnung.NET.csproj" />
 </Solution>
