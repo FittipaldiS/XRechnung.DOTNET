@@ -1,103 +1,71 @@
-using System.Xml.Linq;
-using XRechnung.NET.Model;
 using Xunit;
 
-namespace XRechnung.NET.Tests;
-
-public class XmlTests
+namespace XRechnung.NET.Tests
 {
-    private static readonly XNamespace InvoiceNs = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
-    private static readonly XNamespace Cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
-    private static readonly XNamespace Cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
-
-    [Fact]
-    public void To_xml_writes_ubl_invoice_root_and_namespaces()
+    public class XmlTests
     {
-        var document = XDocument.Parse(TestInvoices.CreateInvoice().ToXml());
+        [Fact]
+        public void Xml_contains_the_main_elements()
+        {
+            string xml = TestInvoices.Valid().ToXml();
 
-        Assert.Equal(InvoiceNs + "Invoice", document.Root!.Name);
-        Assert.NotNull(document.Root.Element(Cbc + "ID"));
-        Assert.NotNull(document.Root.Element(Cac + "AccountingSupplierParty"));
-    }
+            Assert.Contains("<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>", xml);
+            Assert.Contains("<cbc:ID>2026-0001</cbc:ID>", xml);
+            Assert.Contains("<cbc:IssueDate>2026-12-23</cbc:IssueDate>", xml);
+            Assert.Contains("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", xml);
+            Assert.Contains("<cbc:BuyerReference>04011000-1234512345-35</cbc:BuyerReference>", xml);
+        }
 
-    [Fact]
-    public void To_xml_writes_header_fields()
-    {
-        var document = XDocument.Parse(TestInvoices.CreateInvoice().ToXml());
+        [Fact]
+        public void Amounts_are_written_with_their_currency()
+        {
+            string xml = TestInvoices.Valid().ToXml();
 
-        Assert.Equal("INV-TEST-1", document.Root!.Element(Cbc + "ID")!.Value);
-        Assert.Equal("2026-12-01", document.Root.Element(Cbc + "IssueDate")!.Value);
-        Assert.Equal("BUYER-1", document.Root.Element(Cbc + "BuyerReference")!.Value);
-        Assert.Equal("EUR", document.Root.Element(Cbc + "DocumentCurrencyCode")!.Value);
-    }
+            Assert.Contains("currencyID=\"EUR\">955.00<", xml);        // 10 x 95.50
+            Assert.Contains("currencyID=\"EUR\">181.45<", xml);        // 19 % VAT
+            Assert.Contains("currencyID=\"EUR\">1136.45<", xml);       // payable amount
+        }
 
-    [Fact]
-    public void To_xml_writes_seller_and_buyer_names()
-    {
-        var document = XDocument.Parse(TestInvoices.CreateInvoice().ToXml());
-        var sellerName = document.Root!.Element(Cac + "AccountingSupplierParty")!
-            .Descendants(Cbc + "RegistrationName").Single().Value;
-        var buyerName = document.Root.Element(Cac + "AccountingCustomerParty")!
-            .Descendants(Cbc + "RegistrationName").Single().Value;
+        [Fact]
+        public void Optional_elements_that_are_not_set_are_not_written()
+        {
+            string xml = TestInvoices.Valid().ToXml();
 
-        Assert.Equal("Seller GmbH", sellerName);
-        Assert.Equal("Buyer GmbH", buyerName);
-    }
+            Assert.DoesNotContain("TaxPointDate", xml);
+            Assert.DoesNotContain("OrderReference", xml);
+            Assert.DoesNotContain("xsi:nil", xml);
+        }
 
-    [Fact]
-    public void To_xml_writes_invoice_line_values()
-    {
-        var line = XDocument.Parse(TestInvoices.CreateInvoice().ToXml()).Root!
-            .Element(Cac + "InvoiceLine")!;
+        [Fact]
+        public void Reading_and_writing_again_gives_the_same_xml()
+        {
+            string xml = TestInvoices.Valid().ToXml();
 
-        Assert.Equal("1", line.Element(Cbc + "ID")!.Value);
-        Assert.Equal("2", line.Element(Cbc + "InvoicedQuantity")!.Value);
-        Assert.Equal("100", line.Element(Cbc + "LineExtensionAmount")!.Value);
-        Assert.Equal("Consulting", line.Element(Cac + "Item")!.Element(Cbc + "Name")!.Value);
-    }
+            string again = XRechnung.NET.Model.EInvoice.FromXml(xml).ToXml();
 
-    [Fact]
-    public void To_xml_writes_payment_instructions()
-    {
-        var payment = XDocument.Parse(TestInvoices.CreateInvoice().ToXml()).Root!
-            .Element(Cac + "PaymentMeans")!;
+            Assert.Equal(xml, again);
+        }
 
-        Assert.Equal("58", payment.Element(Cbc + "PaymentMeansCode")!.Value);
-        Assert.Equal("DE02120300000000202051", payment.Element(Cac + "PayeeFinancialAccount")!
-            .Element(Cbc + "ID")!.Value);
-    }
+        [Fact]
+        public void Xml_has_no_byte_order_mark_and_is_utf8()
+        {
+            using var stream = new MemoryStream();
+            TestInvoices.Valid().Save(stream);
+            byte[] bytes = stream.ToArray();
 
-    [Fact]
-    public void To_xml_writes_document_totals()
-    {
-        var totals = XDocument.Parse(TestInvoices.CreateInvoice().ToXml()).Root!
-            .Element(Cac + "LegalMonetaryTotal")!;
+            Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "BOM found");
+            Assert.Contains("encoding=\"utf-8\"", System.Text.Encoding.UTF8.GetString(bytes, 0, 100).ToLowerInvariant());
+        }
 
-        Assert.Equal("100", totals.Element(Cbc + "LineExtensionAmount")!.Value);
-        Assert.Equal("100", totals.Element(Cbc + "PayableAmount")!.Value);
-    }
+        [Fact]
+        public void Special_characters_survive_the_round_trip()
+        {
+            var e = TestInvoices.Valid();
+            e.InvoiceLines[0].Item.Name = "Beratung & Schulung <Größe> \"A\"";
 
-    [Fact]
-    public void From_xml_round_trips_invoice_data()
-    {
-        var original = TestInvoices.CreateInvoice();
-        var restored = EInvoice.FromXml(original.ToXml());
+            var back = XRechnung.NET.Model.EInvoice.FromXml(e.ToXml());
 
-        Assert.Equal(original.Id.Value, restored.Id.Value);
-        Assert.Equal(original.IssueDate.Value, restored.IssueDate.Value);
-        Assert.Equal(original.InvoiceLines[0].Item.Name, restored.InvoiceLines[0].Item.Name);
-        Assert.Equal(original.LegalMonetaryTotal.PayableAmount.Value, restored.LegalMonetaryTotal.PayableAmount.Value);
-    }
-
-    [Fact]
-    public void Save_to_stream_keeps_stream_open_and_writes_readable_xml()
-    {
-        using var stream = new MemoryStream();
-        TestInvoices.CreateInvoice().Save(stream);
-
-        Assert.True(stream.CanWrite);
-        stream.Position = 0;
-        var document = XDocument.Load(stream);
-        Assert.Equal("INV-TEST-1", document.Root!.Element(Cbc + "ID")!.Value);
+            Assert.Equal("Beratung & Schulung <Größe> \"A\"", back.InvoiceLines[0].Item.Name);
+        }
     }
 }

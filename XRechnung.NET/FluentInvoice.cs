@@ -268,17 +268,17 @@ namespace XRechnung.NET
         // =====================================================================
 
         /// <summary>
-        /// Adds invoice lines to the invoice.
+        /// Adds several invoice lines. Each line without an <c>Id</c> is numbered 1, 2, 3...
+        /// (continuing after the lines already added), like <see cref="AddInvoiceLine"/>.
+        /// Ids must be unique within the invoice (BR-21).
         /// </summary>
-        /// <remarks>The lines are added as they are: the caller sets a unique <c>Id</c> on each line (BR-21).</remarks>
         /// <param name="lines">The invoice lines to add.</param>
         /// <returns>The current FluentInvoice instance.</returns>
         public FluentInvoice AddInvoiceLines(IEnumerable<InvoiceLine> lines)
         {
             foreach (var line in lines)
-            {
-                eInvoice.InvoiceLines.Add(line);
-            }
+                AddInvoiceLine(line);   // numbering happens there
+
             return this;
         }
 

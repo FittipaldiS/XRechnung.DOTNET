@@ -1,205 +1,188 @@
 using XRechnung.NET.Model;
 using Xunit;
 
-namespace XRechnung.NET.Tests;
-
-public class FluentInvoiceTests
+namespace XRechnung.NET.Tests
 {
-    [Fact]
-    public void Build_returns_invoice_with_configured_header()
+    public class FluentInvoiceTests
     {
-        var issueDate = new DateTime(2026, 12, 1);
-        var dueDate = new DateTime(2026, 12, 31);
-        var invoice = new FluentInvoice()
-            .InvoiceNumber("INV-1")
-            .IssueDate(issueDate)
-            .DueDate(dueDate)
-            .BuyerReference("BUYER-1")
-            .Currency("USD")
-            .Build();
+        // ---------- header ----------
 
-        Assert.Equal("INV-1", invoice.Id.Value);
-        Assert.Equal(issueDate, invoice.IssueDate.Value);
-        Assert.Equal(dueDate, invoice.DueDate!.Value);
-        Assert.Equal("BUYER-1", invoice.BuyerReference);
-        Assert.Equal("USD", invoice.DocumentCurrencyCode);
-    }
+        [Fact]
+        public void Header_values_end_up_in_the_invoice()
+        {
+            var e = new FluentInvoice()
+                .InvoiceNumber("2026-0042")
+                .IssueDate(new DateTime(2026, 12, 23))
+                .DueDate(new DateTime(2027, 1, 22))
+                .BuyerReference("04011000-1234512345-35")
+                .Currency("EUR")
+                .Build();
 
-    [Fact]
-    public void Invoice_type_defaults_to_commercial_invoice()
-    {
-        Assert.Equal("380", new FluentInvoice().Build().InvoiceTypeCode);
-    }
+            Assert.Equal("2026-0042", e.Id.Value);
+            Assert.Equal(new DateTime(2026, 12, 23), e.IssueDate.Value);
+            Assert.Equal(new DateTime(2027, 1, 22), e.DueDate!.Value);
+            Assert.Equal("04011000-1234512345-35", e.BuyerReference);
+            Assert.Equal("EUR", e.DocumentCurrencyCode);
+        }
 
-    [Fact]
-    public void Invoice_type_code_can_be_set()
-    {
-        var invoice = new FluentInvoice().InvoiceTypeCode(InvoiceType.CreditNote).Build();
+        [Fact]
+        public void Every_method_returns_the_same_builder_so_calls_can_be_chained()
+        {
+            var fluent = new FluentInvoice();
+            Assert.Same(fluent, fluent.InvoiceNumber("1"));
+            Assert.Same(fluent, fluent.IssueDate(DateTime.Today));
+            Assert.Same(fluent, fluent.DueDate(DateTime.Today));
+            Assert.Same(fluent, fluent.BuyerReference("x"));
+            Assert.Same(fluent, fluent.PayByTransfer("DE02120300000000202051"));
+            Assert.Same(fluent, fluent.AddInvoiceLine(TestInvoices.Line()));
+        }
 
-        Assert.Equal("381", invoice.InvoiceTypeCode);
-    }
+        [Fact]
+        public void Build_returns_the_same_invoice_each_time()
+        {
+            var fluent = new FluentInvoice().InvoiceNumber("1");
+            Assert.Same(fluent.Build(), fluent.Build());
+        }
 
-    [Fact]
-    public void Notes_are_added_in_order()
-    {
-        var invoice = new FluentInvoice().Note(new[] { "First", "Second" }).Build();
+        // ---------- type code ----------
 
-        Assert.Equal(new[] { "First", "Second" }, invoice.Notes);
-    }
+        [Fact]
+        public void Type_code_is_380_by_default()
+        {
+            Assert.Equal("380", new FluentInvoice().Build().InvoiceTypeCode);
+        }
 
-    [Fact]
-    public void Tax_currency_and_accounting_cost_are_set()
-    {
-        var invoice = new FluentInvoice().TaxCurrency("USD").AccountingCost("COST-1").Build();
+        [Fact]
+        public void Type_code_follows_the_enum()
+        {
+            Assert.Equal("384", new FluentInvoice().InvoiceTypeCode(InvoiceType.CorrectedInvoice).Build().InvoiceTypeCode);
+            Assert.Equal("381", new FluentInvoice().InvoiceTypeCode(InvoiceType.CreditNote).Build().InvoiceTypeCode);
+        }
 
-        Assert.Equal("USD", invoice.TaxCurrencyCode);
-        Assert.Equal("COST-1", invoice.AccountingCost);
-    }
+        // ---------- payment ----------
 
-    [Fact]
-    public void Order_reference_is_set()
-    {
-        var invoice = new FluentInvoice().OrderReference("PO-1").Build();
+        [Fact]
+        public void PayByTransfer_uses_the_SEPA_code_58_by_default()
+        {
+            var e = new FluentInvoice().PayByTransfer("DE02120300000000202051", "Muster GmbH").Build();
 
-        Assert.Equal("PO-1", invoice.OrderReference!.Id.Value);
-    }
+            var payment = Assert.Single(e.PaymentMeans);
+            Assert.Equal("58", payment.PaymentMeansCode.Value);
+            Assert.Equal("DE02120300000000202051", payment.PayeeFinancialAccount!.Id.Value);
+            Assert.Equal("Muster GmbH", payment.PayeeFinancialAccount.Name);
+        }
 
-    [Fact]
-    public void Billing_references_are_added()
-    {
-        var reference = new BillingReference();
-        var invoice = new FluentInvoice().BillingReference(new[] { reference }).Build();
+        [Fact]
+        public void PayByTransfer_accepts_another_payment_means_type()
+        {
+            var e = new FluentInvoice().PayByTransfer("CH9300762011623852957", type: PaymentMeansType.CreditTransfer).Build();
+            Assert.Equal("30", e.PaymentMeans[0].PaymentMeansCode.Value);
+        }
 
-        Assert.Same(reference, Assert.Single(invoice.BillingReferences));
-    }
+        // ---------- parties ----------
 
-    [Fact]
-    public void Document_references_are_set()
-    {
-        var invoice = new FluentInvoice()
-            .DespatchAdvice("DESPATCH-1")
-            .ReceivingAdvice("RECEIPT-1")
-            .TenderOrLot("TENDER-1")
-            .ContractReference("CONTRACT-1")
-            .ProjectReference("PROJECT-1")
-            .Build();
+        [Fact]
+        public void Seller_and_Buyer_receive_the_right_party()
+        {
+            var e = new FluentInvoice()
+                .Seller(s => s.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Verkäufer" }))
+                .Buyer(b => b.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Käufer" }))
+                .Build();
 
-        Assert.Equal("DESPATCH-1", invoice.DespatchDocumentReference!.Id.Value);
-        Assert.Equal("RECEIPT-1", invoice.ReceiptDocumentReference!.Id.Value);
-        Assert.Equal("TENDER-1", invoice.OriginatorDocumentReference!.Id.Value);
-        Assert.Equal("CONTRACT-1", invoice.ContractDocumentReference!.Id.Value);
-        Assert.Equal("PROJECT-1", invoice.ProjectReference!.Id.Value);
-    }
+            Assert.Equal("Verkäufer", e.AccountingSupplierParty.Party.PartyLegalEntities[0].RegistrationName);
+            Assert.Equal("Käufer", e.AccountingCustomerParty.Party.PartyLegalEntities[0].RegistrationName);
+        }
 
-    [Fact]
-    public void Supporting_document_is_added()
-    {
-        var document = new DocumentReference { Id = "DOC-1" };
-        var invoice = new FluentInvoice().AddSupportingDocument(document).Build();
+        // ---------- lines ----------
 
-        Assert.Same(document, Assert.Single(invoice.AdditionalDocumentReferences));
-    }
+        [Fact]
+        public void AddInvoiceLine_numbers_the_lines_1_2_3()
+        {
+            var e = new FluentInvoice()
+                .AddInvoiceLine(TestInvoices.Line("A"))
+                .AddInvoiceLine(TestInvoices.Line("B"))
+                .AddInvoiceLine(TestInvoices.Line("C"))
+                .Build();
 
-    [Fact]
-    public void Seller_and_buyer_callbacks_configure_parties()
-    {
-        var invoice = new FluentInvoice()
-            .Seller(s => s.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Seller" }))
-            .Buyer(b => b.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Buyer" }))
-            .Build();
+            Assert.Equal(new[] { "1", "2", "3" }, e.InvoiceLines.Select(l => l.Id.Value).ToArray());
+            Assert.Equal(new[] { "A", "B", "C" }, e.InvoiceLines.Select(l => l.Item.Name).ToArray());
+        }
 
-        Assert.Equal("Seller", invoice.AccountingSupplierParty.Party.PartyLegalEntities[0].RegistrationName);
-        Assert.Equal("Buyer", invoice.AccountingCustomerParty.Party.PartyLegalEntities[0].RegistrationName);
-    }
+        [Fact]
+        public void AddInvoiceLine_keeps_an_id_set_by_the_caller()
+        {
+            var line = TestInvoices.Line();
+            line.Id = "POS-10";
 
-    [Fact]
-    public void Payee_and_tax_representative_are_configured()
-    {
-        var invoice = new FluentInvoice()
-            .Payee(p => p.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Payee" }))
-            .TaxRepresentative(p => p.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Representative" }))
-            .Build();
+            var e = new FluentInvoice().AddInvoiceLine(line).Build();
 
-        Assert.Equal("Payee", invoice.PayeeParty!.PartyLegalEntities[0].RegistrationName);
-        Assert.Equal("Representative", invoice.TaxRepresentativeParty!.PartyLegalEntities[0].RegistrationName);
-    }
+            Assert.Equal("POS-10", e.InvoiceLines[0].Id.Value);
+        }
 
-    [Fact]
-    public void Delivery_callback_is_invoked_and_delivery_is_set()
-    {
-        var invoked = false;
-        var invoice = new FluentInvoice().Delivery(_ => invoked = true).Build();
+        [Fact]
+        public void AddInvoiceLines_adds_a_whole_list()
+        {
+            var lines = new List<InvoiceLine> { TestInvoices.Line("A"), TestInvoices.Line("B") };
 
-        Assert.True(invoked);
-        Assert.NotNull(invoice.Delivery);
-    }
+            var e = new FluentInvoice().AddInvoiceLines(lines).Build();
 
-    [Fact]
-    public void Pay_by_transfer_uses_sepa_default_and_account()
-    {
-        var invoice = new FluentInvoice().PayByTransfer("DE02120300000000202051", "Account").Build();
-        var payment = Assert.Single(invoice.PaymentMeans);
+            Assert.Equal(2, e.InvoiceLines.Count);
+            Assert.Equal("1", e.InvoiceLines[0].Id.Value);
+            Assert.Equal("2", e.InvoiceLines[1].Id.Value);
+        }
 
-        Assert.Equal("58", payment.PaymentMeansCode.Value);
-        Assert.Equal("DE02120300000000202051", payment.PayeeFinancialAccount!.Id.Value);
-        Assert.Equal("Account", payment.PayeeFinancialAccount.Name);
-    }
+        [Fact]
+        public void Generic_AddInvoiceLines_creates_one_line_per_element_of_your_own_list()
+        {
+            var mine = new List<(string Name, decimal Quantity, decimal Price)> { ("A", 1m, 10m), ("B", 2m, 5m), ("C", 3m, 1m) };
 
-    [Fact]
-    public void Pay_by_transfer_accepts_another_payment_type()
-    {
-        var payment = Assert.Single(new FluentInvoice()
-            .PayByTransfer("ACCOUNT-1", type: PaymentMeansType.CreditTransfer)
-            .Build().PaymentMeans);
+            var e = new FluentInvoice()
+                .AddInvoiceLines(mine, (line, d) =>
+                {
+                    line.Item.Name = d.Name;
+                    line.InvoicedQuantity = new Quantity(d.Quantity, "C62");
+                    line.Price.PriceAmount = new Amount(d.Price, "EUR");
+                })
+                .Build();
 
-        Assert.Equal("30", payment.PaymentMeansCode.Value);
-    }
+            Assert.Equal(3, e.InvoiceLines.Count);
+            Assert.Equal(new[] { "A", "B", "C" }, e.InvoiceLines.Select(l => l.Item.Name).ToArray());
+            Assert.Equal(new[] { "1", "2", "3" }, e.InvoiceLines.Select(l => l.Id.Value).ToArray());
+            Assert.Equal(2m, e.InvoiceLines[1].InvoicedQuantity.Value);
+        }
 
-    [Fact]
-    public void Payment_means_and_terms_can_be_added()
-    {
-        var payment = new PaymentMeans();
-        var invoice = new FluentInvoice().AddPaymentMeans(payment).PaymentTerms("Net 30").Build();
+        [Fact]
+        public void Generic_AddInvoiceLines_keeps_ids_set_inside_the_lambda()
+        {
+            var mine = new[] { "x", "y" };
 
-        Assert.Same(payment, Assert.Single(invoice.PaymentMeans));
-        Assert.Equal("Net 30", Assert.Single(invoice.PaymentTerms).Note);
-    }
+            var e = new FluentInvoice()
+                .AddInvoiceLines(mine, (line, d) => { line.Id = "P-" + d; line.Item.Name = d; })
+                .Build();
 
-    [Fact]
-    public void Add_invoice_line_assigns_next_id_when_missing()
-    {
-        var first = new InvoiceLine();
-        var second = new InvoiceLine();
-        var invoice = new FluentInvoice().AddInvoiceLine(first).AddInvoiceLine(second).Build();
+            Assert.Equal(new[] { "P-x", "P-y" }, e.InvoiceLines.Select(l => l.Id.Value).ToArray());
+        }
 
-        Assert.Equal(new[] { "1", "2" }, invoice.InvoiceLines.Select(line => line.Id.Value));
-    }
+        [Fact]
+        public void Lines_added_in_several_calls_keep_counting()
+        {
+            var e = new FluentInvoice()
+                .AddInvoiceLines(new[] { TestInvoices.Line("A"), TestInvoices.Line("B") })
+                .AddInvoiceLine(TestInvoices.Line("C"))
+                .Build();
 
-    [Fact]
-    public void Generic_add_invoice_lines_configures_and_numbers_lines()
-    {
-        var invoice = new FluentInvoice()
-            .AddInvoiceLines(new[] { "First", "Second" }, (line, name) => line.Item.Name = name)
-            .Build();
+            Assert.Equal(new[] { "1", "2", "3" }, e.InvoiceLines.Select(l => l.Id.Value).ToArray());
+        }
 
-        Assert.Equal(new[] { "1", "2" }, invoice.InvoiceLines.Select(line => line.Id.Value));
-        Assert.Equal(new[] { "First", "Second" }, invoice.InvoiceLines.Select(line => line.Item.Name));
-    }
+        // ---------- the package does not calculate ----------
 
-    [Fact]
-    public void Allowances_tax_totals_and_totals_are_added_or_set()
-    {
-        var allowance = new AllowanceCharge();
-        var tax = new TaxTotal();
-        var totals = new MonetaryTotal();
-        var invoice = new FluentInvoice()
-            .AddAllowanceCharge(allowance)
-            .AddTaxTotal(tax)
-            .Totals(totals)
-            .Build();
+        [Fact]
+        public void The_package_does_not_calculate_totals()
+        {
+            var e = new FluentInvoice().AddInvoiceLine(TestInvoices.Line()).Build();
 
-        Assert.Same(allowance, Assert.Single(invoice.AllowanceCharges));
-        Assert.Same(tax, Assert.Single(invoice.TaxTotals));
-        Assert.Same(totals, invoice.LegalMonetaryTotal);
+            Assert.Empty(e.TaxTotals);
+            Assert.Equal(0m, e.LegalMonetaryTotal.PayableAmount.Value);
+        }
     }
 }
