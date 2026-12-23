@@ -1,15 +1,17 @@
-﻿using Oasis.Names.Specification.Ubl.Schema.Xsd.CommonBasicComponents._2;
+﻿#nullable enable
 using System;
 using System.Collections.Generic;
-using System.Text;
-using System.Xml.Serialization;
 using XRechnung.NET.Model;
 
 namespace XRechnung.NET
 {
     public class FluentInvoice
     {
-        EInvoice eInvoice = new EInvoice();
+        private readonly EInvoice eInvoice = new EInvoice();
+
+        // =====================================================================
+        // Header
+        // =====================================================================
 
         /// <summary>
         /// Sets the invoice number.
@@ -45,20 +47,14 @@ namespace XRechnung.NET
         }
 
         /// <summary>
-        /// Sets the invoice type code.
-        /// <list type="bullet">
-        ///   <item><description><c>380</c> Commercial invoice (Rechnung), the default.</description></item>
-        ///   <item><description><c>381</c> Credit note (kaufmännische Gutschrift). Amounts stay positive; no reference to an earlier invoice required.</description></item>
-        ///   <item><description><c>384</c> Corrected invoice (Rechnungsberichtigung). Requires the preceding invoice reference (BG-3, <see cref="BillingReferences"/>).</description></item>
-        ///   <item><description><c>389</c> Self-billed invoice (Gutschrift according to § 14 (2) sentence 2 UStG), issued by the buyer.</description></item>
-        ///   <item><description><c>326</c> Partial invoice; <c>875</c>, <c>876</c>, <c>877</c> partial and final construction invoices.</description></item>
-        /// </list>
+        /// BT-3 Invoice type code. Default: <see cref="InvoiceType.CommercialInvoice"/> (380).
+        /// Use <see cref="InvoiceType.CorrectedInvoice"/> (384) together with <see cref="BillingReference"/> (BG-3).
         /// </summary>
-        /// <param name="invoiceTypeCode">The invoice type code. The default is <c>380</c>.</param>
+        /// <param name="type">The document type.</param>
         /// <returns>The current <see cref="FluentInvoice"/> instance.</returns>
-        public FluentInvoice InvoiceTypeCode(string invoiceTypeCode = "380")
+        public FluentInvoice InvoiceTypeCode(InvoiceType type = InvoiceType.CommercialInvoice)
         {
-            eInvoice.InvoiceTypeCode = invoiceTypeCode;
+            eInvoice.InvoiceTypeCode = type.ToCode();
             return this;
         }
 
@@ -84,7 +80,7 @@ namespace XRechnung.NET
         /// </summary>
         public FluentInvoice TaxPointDate(DateTime taxPointDate)
         {
-            eInvoice.TaxPointDate = taxPointDate;     // DateTime -> Date? (conversione implicita)
+            eInvoice.TaxPointDate = taxPointDate;     // DateTime -> Date? (implicit conversion)
             return this;
         }
 
@@ -120,18 +116,25 @@ namespace XRechnung.NET
             return this;
         }
 
-        public FluentInvoice InvoicePeriod(Date startDate , Date endDate)
+        // =====================================================================
+        // References
+        // =====================================================================
+
+        /// <summary>BG-14 Invoicing period: first and last day of the service (BT-73, BT-74).</summary>
+        public FluentInvoice InvoicePeriod(DateTime startDate, DateTime endDate)
         {
             eInvoice.InvoicePeriod = new Period { StartDate = startDate, EndDate = endDate };
             return this;
         }
 
-        public FluentInvoice OrderReference(string id, string salesOrderId)
+        /// <summary>BT-13 Purchase order reference, BT-14 sales order reference (optional).</summary>
+        public FluentInvoice OrderReference(string id, string? salesOrderId = null)
         {
             eInvoice.OrderReference = new OrderReference { Id = id, SalesOrderId = salesOrderId };
             return this;
         }
 
+        /// <summary>BG-3 Preceding invoice references, prepared by the caller. Required for type code 384.</summary>
         public FluentInvoice BillingReference(IEnumerable<BillingReference> lines)
         {
             foreach (var line in lines)
@@ -141,11 +144,133 @@ namespace XRechnung.NET
             return this;
         }
 
+        /// <summary>BT-16 Despatch advice reference.</summary>
+        public FluentInvoice DespatchAdvice(string id)
+        {
+            eInvoice.DespatchDocumentReference = new DocumentReference { Id = id };
+            return this;
+        }
+
+        /// <summary>BT-15 Receiving advice reference.</summary>
+        public FluentInvoice ReceivingAdvice(string id)
+        {
+            eInvoice.ReceiptDocumentReference = new DocumentReference { Id = id };
+            return this;
+        }
+
+        /// <summary>BT-17 Tender or lot reference.</summary>
+        public FluentInvoice TenderOrLot(string id)
+        {
+            eInvoice.OriginatorDocumentReference = new DocumentReference { Id = id };
+            return this;
+        }
+
+        /// <summary>BT-12 Contract reference.</summary>
+        public FluentInvoice ContractReference(string id)
+        {
+            eInvoice.ContractDocumentReference = new DocumentReference { Id = id };
+            return this;
+        }
+
+        /// <summary>BT-11 Project reference.</summary>
+        public FluentInvoice ProjectReference(string id)
+        {
+            eInvoice.ProjectReference = new ProjectReference { Id = id };
+            return this;
+        }
+
+        /// <summary>BG-24 Additional supporting documents (attachment or link), prepared by the caller.</summary>
+        public FluentInvoice AddSupportingDocument(DocumentReference document)
+        {
+            eInvoice.AdditionalDocumentReferences.Add(document);
+            return this;
+        }
+
+        // =====================================================================
+        // Parties and delivery
+        // =====================================================================
+
+        /// <summary>BG-4 Seller. The action receives the seller party to fill in.</summary>
+        public FluentInvoice Seller(Action<Party> configure)
+        {
+            configure(eInvoice.AccountingSupplierParty.Party);
+            return this;
+        }
+
+        /// <summary>BG-7 Buyer. The action receives the buyer party to fill in.</summary>
+        public FluentInvoice Buyer(Action<Party> configure)
+        {
+            configure(eInvoice.AccountingCustomerParty.Party);
+            return this;
+        }
+
+        /// <summary>BG-10 Payee, only if different from the seller.</summary>
+        public FluentInvoice Payee(Action<Party> configure)
+        {
+            var party = new Party();
+            configure(party);
+            eInvoice.PayeeParty = party;
+            return this;
+        }
+
+        /// <summary>BG-11 Seller tax representative.</summary>
+        public FluentInvoice TaxRepresentative(Action<Party> configure)
+        {
+            var party = new Party();
+            configure(party);
+            eInvoice.TaxRepresentativeParty = party;
+            return this;
+        }
+
+        /// <summary>BG-13 Delivery information (date, location, party).</summary>
+        public FluentInvoice Delivery(Action<Delivery> configure)
+        {
+            var delivery = new Delivery();
+            configure(delivery);
+            eInvoice.Delivery = delivery;
+            return this;
+        }
+
+        // =====================================================================
+        // Payment
+        // =====================================================================
+
+        /// <summary>BG-16 Payment instructions: bank transfer to the given IBAN.</summary>
+        /// <param name="iban">Payment account identifier (BT-84).</param>
+        /// <param name="accountName">Payment account name (BT-85), optional.</param>
+        /// <param name="type">Payment means type code (BT-81). Default: SEPA credit transfer (58); use <see cref="PaymentMeansType.CreditTransfer"/> (30) outside SEPA.</param>
+        public FluentInvoice PayByTransfer(string iban, string? accountName = null, PaymentMeansType type = PaymentMeansType.SepaCreditTransfer)
+        {
+            eInvoice.PaymentMeans.Add(new PaymentMeans
+            {
+                PaymentMeansCode = new Code(type.ToCode()),
+                PayeeFinancialAccount = new FinancialAccount { Id = iban, Name = accountName }
+            });
+            return this;
+        }
+
+        /// <summary>BG-16 Payment instructions for any other means (card, direct debit...), prepared by the caller.</summary>
+        public FluentInvoice AddPaymentMeans(PaymentMeans paymentMeans)
+        {
+            eInvoice.PaymentMeans.Add(paymentMeans);
+            return this;
+        }
+
+        /// <summary>BT-20 Payment terms, free text.</summary>
+        public FluentInvoice PaymentTerms(string text)
+        {
+            eInvoice.PaymentTerms.Add(new PaymentTerms { Note = text });
+            return this;
+        }
+
+        // =====================================================================
+        // Lines, allowances/charges, VAT breakdown and totals (all calculated by the caller)
+        // =====================================================================
+
         /// <summary>
         /// Adds invoice lines to the invoice.
         /// </summary>
-        /// <remarks>Each invoice line receives a sequential ID based on the invoice's current line
-        /// count.</remarks>
+        /// <remarks>The lines are added as they are: the caller sets a unique <c>Id</c> on each line (BR-21).</remarks>
         /// <param name="lines">The invoice lines to add.</param>
         /// <returns>The current FluentInvoice instance.</returns>
         public FluentInvoice AddInvoiceLines(IEnumerable<InvoiceLine> lines)
@@ -158,6 +283,61 @@ namespace XRechnung.NET
         }
 
         /// <summary>
+        /// Adds one invoice line. If the line has no <c>Id</c>, it is numbered 1, 2, 3... (continuing after the lines already added).
+        /// Ids must be unique within the invoice (BR-21).
+        /// </summary>
+        public FluentInvoice AddInvoiceLine(InvoiceLine line)
+        {
+            if (string.IsNullOrWhiteSpace(line.Id.Value))
+                line.Id = (eInvoice.InvoiceLines.Count + 1).ToString();
+            eInvoice.InvoiceLines.Add(line);
+            return this;
+        }
+
+        /// <summary>
+        /// Adds one invoice line for every element of <paramref name="items"/>, e.g. the detail rows of your own invoice class.
+        /// The line is created here; <paramref name="configure"/> receives the new line and the current element to fill it in.
+        /// If <paramref name="configure"/> sets no <c>Id</c>, the line is numbered 1, 2, 3... (continuing after the lines already added).
+        /// Ids must be unique within the invoice (BR-21); do not mix your own ids with automatic ones.
+        /// </summary>
+        /// <typeparam name="T">The type of your own detail row.</typeparam>
+        /// <param name="items">Your detail rows.</param>
+        /// <param name="configure">Copies the data of one element into the new invoice line.</param>
+        public FluentInvoice AddInvoiceLines<T>(IEnumerable<T> items, Action<InvoiceLine, T> configure)
+        {
+            foreach (var item in items)
+            {
+                var line = new InvoiceLine();
+                configure(line, item);
+                if (string.IsNullOrWhiteSpace(line.Id.Value))
+                    line.Id = (eInvoice.InvoiceLines.Count + 1).ToString();   // only if the caller did not set an Id
+                eInvoice.InvoiceLines.Add(line);
+            }
+            return this;
+        }
+
+        /// <summary>BG-20 / BG-21 Document level allowance or charge, prepared by the caller.</summary>
+        public FluentInvoice AddAllowanceCharge(AllowanceCharge allowanceCharge)
+        {
+            eInvoice.AllowanceCharges.Add(allowanceCharge);
+            return this;
+        }
+
+        /// <summary>BG-23 VAT breakdown (BT-110, BT-116...), calculated by the caller.</summary>
+        public FluentInvoice AddTaxTotal(TaxTotal taxTotal)
+        {
+            eInvoice.TaxTotals.Add(taxTotal);
+            return this;
+        }
+
+        /// <summary>BG-22 Document totals, calculated by the caller.</summary>
+        public FluentInvoice Totals(MonetaryTotal totals)
+        {
+            eInvoice.LegalMonetaryTotal = totals;
+            return this;
+        }
+
+        /// <summary>
         /// Returns the configured electronic invoice.
         /// </summary>
         /// <returns>The completed <see cref="EInvoice"/> instance.</returns>
@@ -165,6 +345,5 @@ namespace XRechnung.NET
         {
             return eInvoice;
         }
-
     }
 }
