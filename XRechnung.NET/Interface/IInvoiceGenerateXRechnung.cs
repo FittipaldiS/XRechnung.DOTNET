@@ -6,7 +6,7 @@ using XRechnung.NET.Model;
 
 namespace XRechnung.NET.Interface
 {
-    public interface IInvoiceGenerate
+    public interface IInvoiceGenerateXRechnung
     {
         string GenerateInvoice(EInvoice invoice);
         void GenerateInvoice(EInvoice invoice, Stream output);

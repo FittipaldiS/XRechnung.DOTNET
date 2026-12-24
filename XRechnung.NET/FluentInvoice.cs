@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using XRechnung.NET.Model;
+using XRechnung.NET.Model.Enum;
 
 namespace XRechnung.NET
 {
@@ -341,9 +342,25 @@ namespace XRechnung.NET
         /// Returns the configured electronic invoice.
         /// </summary>
         /// <returns>The completed <see cref="EInvoice"/> instance.</returns>
-        public EInvoice Build()
+        public EInvoice Build(ERechnungSchemaType eRechnungSchemaType = ERechnungSchemaType.Xrechnung3_0)
         {
-            return eInvoice;
+            switch (eRechnungSchemaType)
+            {
+                case ERechnungSchemaType.Xrechnung3_0:
+                    eInvoice.CustomizationId = EInvoice.XRechnung3CustomizationId;
+                    return eInvoice;
+
+                //case ERechnungSchemaType.XRechnung4_0:
+                //    eInvoice.CustomizationId = EInvoice.XRechnung4CustomizationId;
+                //    return eInvoice;
+
+                //case ERechnungSchemaType.ZugFerd:
+                //    eInvoice.CustomizationId = EInvoice.ZugFerdCustomizationId;
+                //    return eInvoice;
+
+                default:
+                    throw new NotSupportedException($"Schema {eRechnungSchemaType} is not supported yet.");
+            }
         }
     }
 }

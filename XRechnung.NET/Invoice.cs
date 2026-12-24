@@ -4,7 +4,7 @@ using XRechnung.NET.Validation;
 
 namespace XRechnung.NET
 {
-    public class Invoice : IInvoiceGenerate
+    public class Invoice : IInvoiceGenerateXRechnung
     {
         /// <summary>Gets the invoice data.</summary>
         public EInvoice InvoiceData { get; }
