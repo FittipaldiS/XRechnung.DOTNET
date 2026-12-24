@@ -12,4 +12,10 @@
     <None Remove="Test\**" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Authors>Simone Fittipaldi</Authors>
+    <Copyright>Copyright (c) 2026 Simone Fittipaldi</Copyright>
+  </PropertyGroup>
+
 </Project>
