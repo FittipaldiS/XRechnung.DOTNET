@@ -8,17 +8,33 @@
 
   <ItemGroup>
     <Compile Remove="Generated\**" />
+    <Compile Remove="Interface\**" />
     <Compile Remove="Test\**" />
     <EmbeddedResource Remove="Generated\**" />
+    <EmbeddedResource Remove="Interface\**" />
     <EmbeddedResource Remove="Test\**" />
     <None Remove="Generated\**" />
+    <None Remove="Interface\**" />
     <None Remove="Test\**" />
   </ItemGroup>
 
   <PropertyGroup>
+    <PackageId>XRechnung.NET</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Description>Create German XRechnung (UBL 2.1, EN 16931, CIUS XRechnung 3.0) e-invoices in .NET. Fluent API, XML writer and optional validator.</Description>
+    <PackageTags>xrechnung;einvoice;e-invoice;ubl;en16931;invoice;germany</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>Simone Fittipaldi</Authors>
     <Copyright>Copyright (c) 2026 Simone Fittipaldi</Copyright>
+    <RepositoryUrl>https://github.com/FittipaldiS/XRechnung.DOTNET</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
 </Project>
