@@ -1,7 +1,4 @@
 #nullable enable
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 using XRechnung.NET.Model;
 
@@ -43,8 +40,15 @@ namespace XRechnung.NET.Validation
         // category code -> prefix of its EN 16931 rules
         private static readonly Dictionary<string, string> CategoryPrefix = new Dictionary<string, string>
         {
-            ["S"] = "BR-S", ["Z"] = "BR-Z", ["E"] = "BR-E", ["AE"] = "BR-AE", ["K"] = "BR-IC",
-            ["G"] = "BR-G", ["O"] = "BR-O", ["L"] = "BR-IG", ["M"] = "BR-IP"
+            ["S"] = "BR-S",
+            ["Z"] = "BR-Z",
+            ["E"] = "BR-E",
+            ["AE"] = "BR-AE",
+            ["K"] = "BR-IC",
+            ["G"] = "BR-G",
+            ["O"] = "BR-O",
+            ["L"] = "BR-IG",
+            ["M"] = "BR-IP"
         };
 
         /// <summary>Returns every broken rule (empty list: nothing found).</summary>
@@ -260,7 +264,11 @@ namespace XRechnung.NET.Validation
                 case "S":
                     if (percent == null || percent.Value <= 0m) c.Error(id, "With VAT category code S the VAT rate shall be greater than 0.", where);
                     break;
-                case "Z": case "E": case "AE": case "K": case "G":
+                case "Z":
+                case "E":
+                case "AE":
+                case "K":
+                case "G":
                     if (percent == null || percent.Value != 0m) c.Error(id, "With VAT category code " + cat + " the VAT rate shall be 0.", where);
                     break;
                 case "O":

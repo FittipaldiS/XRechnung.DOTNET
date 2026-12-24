@@ -4,7 +4,7 @@ using XRechnung.NET.Model;
 namespace XRechnung.NET.Validation
 {
 
-public static partial class EInvoiceValidator
+    public static partial class EInvoiceValidator
     {
         private sealed class Context
         {

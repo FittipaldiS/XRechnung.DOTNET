@@ -1,8 +1,4 @@
 #nullable enable
-using System;
-using System.Collections.Generic;
-using System.Xml.Serialization;
-
 namespace XRechnung.NET.Model
 {
     /// <summary>XML namespaces of UBL 2.1.</summary>

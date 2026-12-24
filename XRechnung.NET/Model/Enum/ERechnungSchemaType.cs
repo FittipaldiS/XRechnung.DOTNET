@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace XRechnung.NET.Model.Enum
+﻿namespace XRechnung.NET.Model.Enum
 {
     public enum ERechnungSchemaType
     {
