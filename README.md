@@ -192,4 +192,4 @@ Issues and pull requests are welcome.
 
 ## License
 
-[MIT](LICENSE) © 2026 Simone Fittipaldi
+[MIT](LICENSE.txt) © 2026 Simone Fittipaldi
