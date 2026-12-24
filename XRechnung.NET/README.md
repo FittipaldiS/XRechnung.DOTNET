@@ -1,22 +1,27 @@
 # XRechnung.NET
 
-> **Work in progress.** This is a temporary README. The API may still change and the package is not published on NuGet yet.
+Create German **XRechnung** e-invoices (UBL 2.1, EN 16931, CIUS XRechnung 3.0) in .NET with a readable fluent API.
 
-A small, dependency-free .NET library to create German **XRechnung** e-invoices
-(UBL 2.1, EN 16931, CIUS XRechnung 3.0).
+- Builds the XML for you: the right namespaces, element order and codes.
+- Fluent API with helpful XML documentation (every method names the EN 16931 field it sets, e.g. BT-3, BG-4).
+- Enums for the code lists you need most (invoice type code, payment means code).
+- Optional validator that checks your invoice against the main EN 16931 and XRechnung business rules before you send it.
+- Reads existing XRechnung (UBL Invoice) XML back into the model.
+- No dependencies. Targets .NET 10.
 
-## Goals
+> **Status: early preview** (not on NuGet yet; 44 automated tests run on every push). The XML is valid against the official UBL 2.1 schema, but the package has **not yet been checked with the official KoSIT validator**. Before you send invoices to a real recipient, validate them with the [KoSIT validator](https://github.com/itplr-kosit/validator) and the [XRechnung configuration](https://github.com/itplr-kosit/validator-configuration-xrechnung).
 
-- Build an XRechnung XML file from C# without writing XML by hand.
-- Keep the model close to the standard: class and property names follow the UBL elements, comments carry the BT/BG numbers of EN 16931.
-- Stay out of your way: **the library does not calculate anything and does not validate unless you ask it to.**
+## What this package does NOT do
 
-## Not (yet) included
+- **It does not calculate anything.** Line amounts, the VAT breakdown and the document totals are yours to provide. This keeps the result under your control, and the numbers in the XML are exactly the numbers you gave.
+- It does not validate unless you ask it to (the validator is opt-in).
+- No credit note document yet (`CreditNote` root element). Only `Invoice` is written.
+- No ZUGFeRD / Factur-X (CII + PDF/A-3), no Peppol BIS or other countries. These are on the roadmap.
+- XRechnung 4.0 and ZUGFeRD are planned. `Build(...)` with those schemas throws `NotSupportedException` for now.
 
-- ZUGFeRD / Factur-X (CII + PDF/A-3)
-- Peppol BIS Billing 3.0 profile, other countries, format conversion
-- UBL `CreditNote` as document root (a credit note can be written as an `Invoice` with type code `381`)
-- Calculation of line amounts, VAT breakdown and totals (you provide them)
+## Install
+
+> The package is not published on NuGet yet. Until then, clone the repository and reference the project.
 
 ## Quick start
 
@@ -25,91 +30,165 @@ using XRechnung.NET;
 using XRechnung.NET.Model;
 using XRechnung.NET.Validation;
 
-// 1. your lines (amounts are yours: quantity x price, rounded as you need)
-var line = new InvoiceLine();
-line.Item.Name = "Beratung";
-line.InvoicedQuantity = new Quantity(10, "HUR");
-line.Price.PriceAmount = new Amount(95.50m, "EUR");
-line.Item.ClassifiedTaxCategory.Percent = 19;
-line.LineExtensionAmount = new Amount(955.00m, "EUR");
-
-// 2. your VAT breakdown and totals
-var tax = new TaxTotal { TaxAmount = new Amount(181.45m, "EUR") };
-tax.TaxSubtotals.Add(new TaxSubtotal
+// Your own data: here a simple list of (description, quantity, unit price)
+var rows = new[]
 {
-    TaxableAmount = new Amount(955.00m, "EUR"),
-    TaxAmount = new Amount(181.45m, "EUR"),
-    TaxCategory = new TaxCategory { Id = "S", Percent = 19 }
-});
-var totals = new MonetaryTotal
-{
-    LineExtensionAmount = new Amount(955.00m, "EUR"),
-    TaxExclusiveAmount = new Amount(955.00m, "EUR"),
-    TaxInclusiveAmount = new Amount(1136.45m, "EUR"),
-    PayableAmount = new Amount(1136.45m, "EUR")
+    (Name: "Consulting",     Quantity: 10m, Price: 95.50m),
+    (Name: "Software licence", Quantity: 2m, Price: 149.00m),
 };
 
-// 3. the invoice
-EInvoice invoice = new FluentInvoice()
+var fluent = new FluentInvoice()
     .InvoiceNumber("2026-0001")
-    .IssueDate(new DateTime(2026, 12, 22))
-    .DueDate(new DateTime(2027, 1, 21))
-    .BuyerReference("04011000-1234512345-35")          // Leitweg-ID for public buyers
+    .IssueDate(new DateTime(2026, 12, 23))
+    .DueDate(new DateTime(2027, 1, 22))
+    .BuyerReference("04011000-1234512345-35")      // Leitweg-ID (BT-10)
     .Seller(s =>
     {
-        s.EndpointId = new Identifier("rechnung@muster.example", "EM");
-        s.PostalAddress = new Address { StreetName = "Musterstraße 1", CityName = "Berlin", PostalZone = "10115",
-                                        Country = new Country { IdentificationCode = "DE" } };
+        s.EndpointId = new Identifier("billing@example.com", "EM");
+        s.PostalAddress = new Address
+        {
+            StreetName = "Musterstrasse 1", CityName = "Berlin", PostalZone = "10115",
+            Country = new Country { IdentificationCode = "DE" }
+        };
         s.PartyTaxSchemes.Add(new PartyTaxScheme { CompanyId = "DE123456789" });
-        s.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Muster GmbH" });
-        s.Contact = new Contact { Name = "Max Mustermann", Telephone = "+49 30 1234567", ElectronicMail = "max@muster.example" };
+        s.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Example GmbH" });
+        s.Contact = new Contact { Name = "Max Mustermann", Telephone = "+49 30 1234567", ElectronicMail = "max@example.com" };
     })
     .Buyer(b =>
     {
         b.EndpointId = new Identifier("04011000-1234512345-35", "0204");
-        b.PostalAddress = new Address { CityName = "Beispielhausen", PostalZone = "12345",
-                                        Country = new Country { IdentificationCode = "DE" } };
-        b.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Stadt Beispielhausen" });
+        b.PostalAddress = new Address
+        {
+            CityName = "Beispielhausen", PostalZone = "12345",
+            Country = new Country { IdentificationCode = "DE" }
+        };
+        b.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "City of Beispielhausen" });
     })
     .PayByTransfer("DE02120300000000202051")
-    .PaymentTerms("Zahlbar innerhalb von 30 Tagen netto.")
-    .AddInvoiceLines(new[] { line })
-    .AddTaxTotal(tax)
-    .Totals(totals)
-    .Build();
+    .PaymentTerms("Payable within 30 days");
 
-// 4. optional: check the invoice against the rules
+// One invoice line per row. Ids are numbered 1, 2, 3... if you leave them empty.
+fluent.AddInvoiceLines(rows, (line, row) =>
+{
+    line.Item.Name = row.Name;
+    line.InvoicedQuantity = new Quantity(row.Quantity, "C62");
+    line.Price.PriceAmount = new Amount(row.Price, "EUR");
+    line.Item.ClassifiedTaxCategory.Percent = 19m;
+    line.LineExtensionAmount = new Amount(Math.Round(row.Quantity * row.Price, 2), "EUR");
+});
+
+EInvoice invoice = fluent.Build();
+
+// The package does not calculate: you provide the VAT breakdown and the totals.
+decimal net = invoice.InvoiceLines.Sum(l => l.LineExtensionAmount.Value);
+decimal vat = Math.Round(net * 0.19m, 2);
+
+invoice.TaxTotals.Add(new TaxTotal
+{
+    TaxAmount = new Amount(vat, "EUR"),
+    TaxSubtotals =
+    {
+        new TaxSubtotal
+        {
+            TaxableAmount = new Amount(net, "EUR"),
+            TaxAmount = new Amount(vat, "EUR"),
+            TaxCategory = new TaxCategory { Id = "S", Percent = 19m }
+        }
+    }
+});
+invoice.LegalMonetaryTotal = new MonetaryTotal
+{
+    LineExtensionAmount = new Amount(net, "EUR"),
+    TaxExclusiveAmount = new Amount(net, "EUR"),
+    TaxInclusiveAmount = new Amount(net + vat, "EUR"),
+    PayableAmount = new Amount(net + vat, "EUR")
+};
+
+// Optional: check the invoice before you send it.
 var issues = EInvoiceValidator.Validate(invoice);
-foreach (var issue in issues) Console.WriteLine(issue);
+foreach (var issue in issues)
+    Console.WriteLine($"{issue.Severity} {issue.RuleId}: {issue.Message}");
 
-// 5. write the XML
-invoice.Save("rechnung.xml");          // or: string xml = invoice.ToXml();
+invoice.Save("invoice.xml");
+Console.WriteLine($"issues: {issues.Count}");
 ```
 
-## Main types
+`Save` also accepts a `Stream`, and `invoice.ToXml()` returns the XML as a string.
 
-| Type | Purpose |
+## How it works
+
+You create a `FluentInvoice`, call the methods you need, and finish with `Build()`, which returns an `EInvoice`. The `EInvoice` is the complete model: you can read and change every field directly, call `ToXml()` or `Save(...)`, or pass it to the validator.
+
+| Area | Methods |
 |---|---|
-| `FluentInvoice` | Fluent builder: sets header fields, parties, payment, lines, VAT breakdown, totals |
-| `EInvoice` | The invoice itself (UBL `Invoice`), with `ToXml()`, `Save(...)` and `FromXml(...)` |
-| `InvoiceLine`, `Party`, `Address`, `TaxCategory`, `MonetaryTotal`, ... | Model classes, one per UBL aggregate |
-| `EInvoiceValidator` | Optional rule checks (EN 16931, Peppol, XRechnung BR-DE) |
+| Header | `InvoiceNumber`, `IssueDate`, `DueDate`, `InvoiceTypeCode`, `Note`, `TaxPointDate`, `Currency`, `TaxCurrency`, `AccountingCost`, `BuyerReference` |
+| References | `InvoicePeriod`, `OrderReference`, `BillingReference`, `DespatchAdvice`, `ReceivingAdvice`, `TenderOrLot`, `ContractReference`, `ProjectReference`, `AddSupportingDocument` |
+| Parties | `Seller`, `Buyer`, `Payee`, `TaxRepresentative`, `Delivery` |
+| Payment | `PayByTransfer`, `AddPaymentMeans`, `PaymentTerms` |
+| Lines and totals | `AddInvoiceLine`, `AddInvoiceLines`, `AddAllowanceCharge`, `AddTaxTotal`, `Totals` |
+| Result | `Build` (optional schema argument, default XRechnung 3.0) |
 
-## Validation
+### Parties
 
-Validation is **optional** and separate from creating the XML. `EInvoiceValidator` checks business rules
-(mandatory fields, VAT categories, BR-DE rules, consistency of amounts) and reports each problem with its rule id.
-It is a first filter and is **not** a replacement for the official validator.
+`Seller`, `Buyer`, `Payee` and `TaxRepresentative` take a small function that receives the party to fill in:
 
-Before sending an invoice, validate the XML with the official KoSIT validator and the
-XRechnung configuration (XSD + Schematron).
+```csharp
+.Seller(s =>
+{
+    s.PartyLegalEntities.Add(new PartyLegalEntity { RegistrationName = "Example GmbH" });
+    // ...
+})
+```
 
-## Status and limits
+### Invoice lines
 
-- Only the elements used by XRechnung are in the model; other UBL elements are ignored when reading XML.
-- VAT categories and codes are plain strings (for example `"S"`, `"E"`, `"380"`).
-- Tested on sample invoices (XML round trip and XSD validation). Not yet checked against the official KoSIT Schematron.
+Add lines one by one, from a list, or straight from your own data:
+
+```csharp
+fluent.AddInvoiceLine(line);                       // one line
+fluent.AddInvoiceLines(listOfInvoiceLines);        // many lines
+fluent.AddInvoiceLines(myRows, (line, row) => { ... });  // convert your own rows
+```
+
+A line without an `Id` is numbered 1, 2, 3... automatically. If you set the `Id` yourself, it is kept (ids must be unique, rule BR-21).
+
+### Code lists
+
+```csharp
+.InvoiceTypeCode(InvoiceType.CommercialInvoice)                      // 380 (default)
+.PayByTransfer("DE02...", type: PaymentMeansType.SepaCreditTransfer) // 58 (default)
+```
+
+`InvoiceType` contains the codes allowed by XRechnung. `PaymentMeansType` contains the full UNTDID 4461 list; `MutuallyDefined` is written as `ZZZ`.
+
+### Validation (optional)
+
+```csharp
+var issues = EInvoiceValidator.Validate(invoice);   // list of errors and warnings
+bool ok = EInvoiceValidator.IsValid(invoice);
+EInvoiceValidator.ThrowIfInvalid(invoice);          // throws InvoiceValidationException
+```
+
+Each issue has a rule id (e.g. `BR-DE-15`), a severity (`Error` or `Warning`), a message and the location. The validator is a first filter based on the EN 16931 and XRechnung rules. It does **not** replace the official validator.
+
+### Reading XML
+
+```csharp
+EInvoice invoice = EInvoice.FromXml(xmlString);
+```
+
+Elements that the model does not cover are ignored when reading.
+
+## Limits
+
+- XRechnung 3.0 (UBL Invoice) only.
+- Some rules and fields are not implemented yet (for example BT-90 and a few Peppol-derived rules).
+- Only the elements that XRechnung needs are in the model.
+
+## Contributing
+
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
 
-MIT. See `LICENSE`.
+[MIT](LICENSE.txt) © 2026 Simone Fittipaldi
