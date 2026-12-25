@@ -5,16 +5,15 @@ Create German **XRechnung** e-invoices (UBL 2.1, EN 16931, CIUS XRechnung 3.0) i
 - Builds the XML for you: the right namespaces, element order and codes.
 - Fluent API with helpful XML documentation (every method names the EN 16931 field it sets, e.g. BT-3, BG-4).
 - Enums for the code lists you need most (invoice type code, payment means code).
-- Optional validator that checks your invoice against the main EN 16931 and XRechnung business rules before you send it.
 - Reads existing XRechnung (UBL Invoice) XML back into the model.
-- No dependencies. Targets .NET 10.
+- No dependencies. Targets .NET 8 and .NET 10.
 
-> **Status: early preview** (not on NuGet yet; 44 automated tests run on every push). The XML is valid against the official UBL 2.1 schema, but the package has **not yet been checked with the official KoSIT validator**. Before you send invoices to a real recipient, validate them with the [KoSIT validator](https://github.com/itplr-kosit/validator) and the [XRechnung configuration](https://github.com/itplr-kosit/validator-configuration-xrechnung).
+> **Status: early preview** (not on NuGet yet; automated tests run on every push). The XML is valid against the official UBL 2.1 schema. Before you send invoices to a real recipient, check them with the official KoSIT validator, see [Validate your invoice](#validate-your-invoice).
 
 ## What this package does NOT do
 
 - **It does not calculate anything.** Line amounts, the VAT breakdown and the document totals are yours to provide. This keeps the result under your control, and the numbers in the XML are exactly the numbers you gave.
-- It does not validate unless you ask it to (the validator is opt-in).
+- **It does not validate.** Check your XML with the official KoSIT validator, see [Validate your invoice](#validate-your-invoice).
 - No credit note document yet (`CreditNote` root element). Only `Invoice` is written.
 - No ZUGFeRD / Factur-X (CII + PDF/A-3), no Peppol BIS or other countries. These are on the roadmap.
 - XRechnung 4.0 and ZUGFeRD are planned. `Build(...)` with those schemas throws `NotSupportedException` for now.
@@ -28,7 +27,6 @@ Create German **XRechnung** e-invoices (UBL 2.1, EN 16931, CIUS XRechnung 3.0) i
 ```csharp
 using XRechnung.NET;
 using XRechnung.NET.Model;
-using XRechnung.NET.Validation;
 
 // Your own data: here a simple list of (description, quantity, unit price)
 var rows = new[]
@@ -104,20 +102,15 @@ invoice.LegalMonetaryTotal = new MonetaryTotal
     PayableAmount = new Amount(net + vat, "EUR")
 };
 
-// Optional: check the invoice before you send it.
-var issues = EInvoiceValidator.Validate(invoice);
-foreach (var issue in issues)
-    Console.WriteLine($"{issue.Severity} {issue.RuleId}: {issue.Message}");
-
 invoice.Save("invoice.xml");
-Console.WriteLine($"issues: {issues.Count}");
+Console.WriteLine("invoice.xml written");
 ```
 
-`Save` also accepts a `Stream`, and `invoice.ToXml()` returns the XML as a string.
+`Save` also accepts a `Stream`, and `invoice.ToXml()` returns the XML as a string. Then [validate the file](#validate-your-invoice) before you send it.
 
 ## How it works
 
-You create a `FluentInvoice`, call the methods you need, and finish with `Build()`, which returns an `EInvoice`. The `EInvoice` is the complete model: you can read and change every field directly, call `ToXml()` or `Save(...)`, or pass it to the validator.
+You create a `FluentInvoice`, call the methods you need, and finish with `Build()`, which returns an `EInvoice`. The `EInvoice` is the complete model: you can read and change every field directly, or call `ToXml()` or `Save(...)`.
 
 | Area | Methods |
 |---|---|
@@ -161,15 +154,20 @@ A line without an `Id` is numbered 1, 2, 3... automatically. If you set the `Id`
 
 `InvoiceType` contains the codes allowed by XRechnung. `PaymentMeansType` contains the full UNTDID 4461 list; `MutuallyDefined` is written as `ZZZ`.
 
-### Validation (optional)
+### Validate your invoice
 
-```csharp
-var issues = EInvoiceValidator.Validate(invoice);   // list of errors and warnings
-bool ok = EInvoiceValidator.IsValid(invoice);
-EInvoiceValidator.ThrowIfInvalid(invoice);          // throws InvoiceValidationException
+This package does not validate. The official check is the **KoSIT validator** with the XRechnung configuration. It needs Java and runs from the command line:
+
+1. Download the [validator](https://github.com/itplr-kosit/validator/releases) (`validator-<version>-distribution.zip`, it contains `validationtool-<version>-standalone.jar`) and the [XRechnung configuration](https://github.com/itplr-kosit/validator-configuration-xrechnung/releases) for XRechnung 3.0.2 (`validator-configuration-xrechnung_3.0.2_<date>.zip`). Unzip both.
+2. From the folder of the configuration (the one with `scenarios.xml`), run:
+
+```
+java -jar validationtool-<version>-standalone.jar -s scenarios.xml -r . -h -o report invoice.xml
 ```
 
-Each issue has a rule id (e.g. `BR-DE-15`), a severity (`Error` or `Warning`), a message and the location. The validator is a first filter based on the EN 16931 and XRechnung rules. It does **not** replace the official validator.
+3. Open `report/invoice-report.html`. The invoice is either accepted or rejected, with the broken rules listed (for example `BR-DE-15`).
+
+If a command-line option is not recognised, `java -jar validationtool-<version>-standalone.jar --help` lists the current ones.
 
 ### Reading XML
 
@@ -182,7 +180,7 @@ Elements that the model does not cover are ignored when reading.
 ## Limits
 
 - XRechnung 3.0 (UBL Invoice) only.
-- Some rules and fields are not implemented yet (for example BT-90 and a few Peppol-derived rules).
+- Some fields are not in the model yet (for example BT-90).
 - Only the elements that XRechnung needs are in the model.
 
 ## Contributing
