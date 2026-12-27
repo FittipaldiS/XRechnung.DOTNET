@@ -1,0 +1,75 @@
+name: kosit-validation
+
+# 1. dotnet test writes example invoices to examples-generated/ (see ExampleFilesTests.cs).
+# 2. The official KoSIT validator checks every XML file in that folder.
+# Nothing from here goes into the NuGet package.
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+env:
+  # Pinned versions (checked 27 Dec 2026). Update them on purpose, not by accident.
+  VALIDATOR_VERSION: "1.6.3"                  # KoSIT validator, from Maven Central (needs Java 11+)
+  CONFIG_TAG: "v2026-08-31"                   # release of itplr-kosit/validator-configuration-xrechnung
+  CONFIG_FILE: "xrechnung-3.0.2-validator-configuration-2026-08-31.zip"
+
+jobs:
+  kosit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install .NET 8 and 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Run the tests (they write the example invoices)
+        env:
+          XRECHNUNG_EXAMPLES_DIR: ${{ github.workspace }}/examples-generated
+        run: dotnet test XRechnung.DOTNET.slnx --configuration Release
+
+      - name: Check that the example files exist
+        run: ls -l examples-generated/*.xml
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Download the KoSIT validator and the XRechnung configuration
+        run: |
+          mkdir -p kosit/config
+          curl -fsSL "https://repo1.maven.org/maven2/org/kosit/validator/${VALIDATOR_VERSION}/validator-${VALIDATOR_VERSION}-standalone.jar" \
+            --output kosit/validator.jar
+          curl -fsSL "https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/${CONFIG_TAG}/${CONFIG_FILE}" \
+            --output kosit/config.zip
+          unzip -q kosit/config.zip -d kosit/config
+          ls -R kosit | head -40
+
+      - name: Validate the example invoices
+        run: |
+          CONFIG_DIR=$(dirname "$(find kosit/config -name scenarios.xml | head -1)")
+          echo "configuration: $CONFIG_DIR"
+          cd "$CONFIG_DIR"
+          java -jar "$GITHUB_WORKSPACE/kosit/validator.jar" -s scenarios.xml -r "$PWD" -h -o "$GITHUB_WORKSPACE/kosit-report" "$GITHUB_WORKSPACE"/examples-generated/*.xml
+
+      - name: Fail if an invoice was rejected
+        run: |
+          if grep -lE "<[A-Za-z]*:?reject" kosit-report/*-report.xml; then
+            echo "At least one invoice was rejected, see the report artifact."
+            exit 1
+          fi
+          echo "All invoices accepted."
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kosit-report
+          path: kosit-report
