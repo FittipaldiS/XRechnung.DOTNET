@@ -18,6 +18,16 @@ namespace XRechnung.NET.Model
 
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(EInvoice));
 
+        internal bool IsCreditNote => InvoiceTypeCode == CreditNoteSerializer.Code;
+
+        private void Write(XmlWriter xw)
+        {
+            if (IsCreditNote)
+                CreditNoteSerializer.Instance.Serialize(xw, CreditNoteSerializer.ToCreditNoteForm(this), Namespaces());
+            else
+                Serializer.Serialize(xw, this, Namespaces());
+        }
+
         private static XmlSerializerNamespaces Namespaces()
         {
             var ns = new XmlSerializerNamespaces();
@@ -40,7 +50,7 @@ namespace XRechnung.NET.Model
         public void Save(Stream stream)
         {
             using (var xw = XmlWriter.Create(stream, Settings()))
-                Serializer.Serialize(xw, this, Namespaces());
+                Write(xw);
         }
 
         /// <summary>Writes the XML to a file.</summary>
@@ -53,13 +63,19 @@ namespace XRechnung.NET.Model
         public static EInvoice FromXml(string xml)
         {
             using (var sr = new StringReader(xml))
-                return (EInvoice)Serializer.Deserialize(sr)!;
+            using (var xr = XmlReader.Create(sr))
+            {
+                xr.MoveToContent();
+                if (xr.LocalName == "CreditNote" && xr.NamespaceURI == UblNs.CreditNote)
+                    return CreditNoteSerializer.FromCreditNoteForm((EInvoice)CreditNoteSerializer.Instance.Deserialize(xr)!);
+                return (EInvoice)Serializer.Deserialize(xr)!;
+            }
         }
 
         private void WriteTo(TextWriter writer)
         {
             using (var xw = XmlWriter.Create(writer, Settings()))
-                Serializer.Serialize(xw, this, Namespaces());
+                Write(xw);
         }
 
         private static XmlWriterSettings Settings() =>
