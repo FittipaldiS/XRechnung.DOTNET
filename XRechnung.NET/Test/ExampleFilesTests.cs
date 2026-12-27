@@ -71,5 +71,24 @@ namespace XRechnung.NET.Tests
             TestInvoices.AddTotals(e);
             Write("early-payment-discount.xml", e);
         }
+
+        [Fact]
+        public void Example_credit_note()
+        {
+            // A credit note (381) is written as a CreditNote document and refers to the invoice it corrects (BG-3).
+            var e = ExampleHeader("2026-0004")
+                .InvoiceTypeCode(InvoiceType.CreditNote)
+                .BillingReference(new[]
+                {
+                    new BillingReference
+                    {
+                        InvoiceDocumentReference = new DocumentReference { Id = "2026-0001", IssueDate = new DateTime(2026, 12, 10) }
+                    }
+                })
+                .AddInvoiceLine(TestInvoices.Line())
+                .Build();
+            TestInvoices.AddTotals(e);
+            Write("credit-note.xml", e);
+        }
     }
 }
