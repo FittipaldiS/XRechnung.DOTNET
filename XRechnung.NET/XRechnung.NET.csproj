@@ -20,7 +20,7 @@
 
   <PropertyGroup>
     <PackageId>XRechnung.NET</PackageId>
-    <Version>0.1.0-preview.1</Version>
+    <Version>0.1.0-preview.2</Version>
     <Description>Create German XRechnung (UBL 2.1, EN 16931, CIUS XRechnung 3.0) e-invoices in .NET. Fluent API, XML writer and optional validator.</Description>
     <PackageTags>xrechnung;einvoice;e-invoice;ubl;en16931;invoice;germany</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
