@@ -35,16 +35,24 @@ namespace XRechnung.NET.Tests
             Assert.Equal(invoice.InvoiceLines.Count, again.InvoiceLines.Count);
         }
 
+        /// <summary>Header of the examples. The invoicing period (BG-14) answers the KoSIT warning BR-DE-TMP-32 (date of delivery or service).</summary>
+        private static FluentInvoice ExampleHeader(string number) =>
+            TestInvoices.Header(number).InvoicePeriod(new DateTime(2026, 12, 1), new DateTime(2026, 12, 31));
+
         [Fact]
         public void Example_simple_invoice()
         {
-            Write("simple-invoice.xml", TestInvoices.Valid());
+            var e = ExampleHeader("2026-0001")
+                .AddInvoiceLine(TestInvoices.Line())
+                .Build();
+            TestInvoices.AddTotals(e);
+            Write("simple-invoice.xml", e);
         }
 
         [Fact]
         public void Example_two_vat_rates()
         {
-            var e = TestInvoices.Header("2026-0002")
+            var e = ExampleHeader("2026-0002")
                 .AddInvoiceLine(TestInvoices.Line())
                 .AddInvoiceLine(TestInvoices.Line("Fachbuch", 2m, 24.90m, 7m))
                 .Build();
@@ -55,8 +63,9 @@ namespace XRechnung.NET.Tests
         [Fact]
         public void Example_early_payment_discount()
         {
-            var e = TestInvoices.Header("2026-0003")
-                .PaymentTerms("#SKONTO#TAGE=14#PROZENT=2.00#")
+            // BR-DE-18: every complete Skonto statement ends with a line break
+            var e = ExampleHeader("2026-0003")
+                .PaymentTerms("#SKONTO#TAGE=14#PROZENT=2.00#\n")
                 .AddInvoiceLine(TestInvoices.Line())
                 .Build();
             TestInvoices.AddTotals(e);
