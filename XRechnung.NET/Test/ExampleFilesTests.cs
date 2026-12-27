@@ -71,5 +71,17 @@ namespace XRechnung.NET.Tests
             TestInvoices.AddTotals(e);
             Write("early-payment-discount.xml", e);
         }
+
+        [Fact]
+        public void Example_credit_note()
+        {
+            // Type code 381 (credit note), written as an Invoice document. Checks what the KoSIT says about it.
+            var e = ExampleHeader("2026-0004")
+                .InvoiceTypeCode(InvoiceType.CreditNote)
+                .AddInvoiceLine(TestInvoices.Line())
+                .Build();
+            TestInvoices.AddTotals(e);
+            Write("credit-note.xml", e);
+        }
     }
 }
