@@ -32,12 +32,28 @@ namespace XRechnung.NET.Tests
 
             var again = EInvoice.FromXml(File.ReadAllText(path));
             Assert.Equal(invoice.Id.Value, again.Id.Value);
+            Assert.Equal(invoice.InvoiceTypeCode, again.InvoiceTypeCode);
             Assert.Equal(invoice.InvoiceLines.Count, again.InvoiceLines.Count);
         }
 
         /// <summary>Header of the examples. The invoicing period (BG-14) answers the KoSIT warning BR-DE-TMP-32 (date of delivery or service).</summary>
         private static FluentInvoice ExampleHeader(string number) =>
             TestInvoices.Header(number).InvoicePeriod(new DateTime(2026, 12, 1), new DateTime(2026, 12, 31));
+
+        /// <summary>One invoice line with the given BT-3 type code. Only the code differs between these examples.</summary>
+        private static FluentInvoice TypedExample(string number, InvoiceType type) =>
+            ExampleHeader(number)
+                .InvoiceTypeCode(type)
+                .AddInvoiceLine(TestInvoices.Line());
+
+        /// <summary>BG-3 reference to the invoice that is corrected or continued.</summary>
+        private static BillingReference[] PrecedingInvoice() => new[]
+        {
+            new BillingReference
+            {
+                InvoiceDocumentReference = new DocumentReference { Id = "2026-0001", IssueDate = new DateTime(2026, 12, 10) }
+            }
+        };
 
         [Fact]
         public void Example_simple_invoice()
@@ -76,19 +92,72 @@ namespace XRechnung.NET.Tests
         public void Example_credit_note()
         {
             // A credit note (381) is written as a CreditNote document and refers to the invoice it corrects (BG-3).
-            var e = ExampleHeader("2026-0004")
-                .InvoiceTypeCode(InvoiceType.CreditNote)
-                .BillingReference(new[]
-                {
-                    new BillingReference
-                    {
-                        InvoiceDocumentReference = new DocumentReference { Id = "2026-0001", IssueDate = new DateTime(2026, 12, 10) }
-                    }
-                })
-                .AddInvoiceLine(TestInvoices.Line())
+            var e = TypedExample("2026-0004", InvoiceType.CreditNote)
+                .BillingReference(PrecedingInvoice())
                 .Build();
             TestInvoices.AddTotals(e);
             Write("credit-note.xml", e);
+        }
+
+        // ---------------------------------------------------------------------
+        // The other type codes of BR-DE-17. They stay a UBL Invoice; only BT-3 changes.
+        // ---------------------------------------------------------------------
+
+        [Fact]
+        public void Example_corrected_invoice_384()
+        {
+            // 384 needs the preceding invoice reference (BG-3)
+            var e = TypedExample("2026-0005", InvoiceType.CorrectedInvoice)
+                .BillingReference(PrecedingInvoice())
+                .Build();
+            TestInvoices.AddTotals(e);
+            Assert.Equal("384", e.InvoiceTypeCode);
+            Write("type-384-corrected-invoice.xml", e);
+        }
+
+        [Fact]
+        public void Example_self_billed_invoice_389()
+        {
+            var e = TypedExample("2026-0006", InvoiceType.SelfBilledInvoice).Build();
+            TestInvoices.AddTotals(e);
+            Assert.Equal("389", e.InvoiceTypeCode);
+            Write("type-389-self-billed-invoice.xml", e);
+        }
+
+        [Fact]
+        public void Example_partial_invoice_326()
+        {
+            var e = TypedExample("2026-0007", InvoiceType.PartialInvoice).Build();
+            TestInvoices.AddTotals(e);
+            Assert.Equal("326", e.InvoiceTypeCode);
+            Write("type-326-partial-invoice.xml", e);
+        }
+
+        [Fact]
+        public void Example_partial_construction_invoice_875()
+        {
+            var e = TypedExample("2026-0008", InvoiceType.PartialConstructionInvoice).Build();
+            TestInvoices.AddTotals(e);
+            Assert.Equal("875", e.InvoiceTypeCode);
+            Write("type-875-partial-construction-invoice.xml", e);
+        }
+
+        [Fact]
+        public void Example_partial_final_construction_invoice_876()
+        {
+            var e = TypedExample("2026-0009", InvoiceType.PartialFinalConstructionInvoice).Build();
+            TestInvoices.AddTotals(e);
+            Assert.Equal("876", e.InvoiceTypeCode);
+            Write("type-876-partial-final-construction-invoice.xml", e);
+        }
+
+        [Fact]
+        public void Example_final_construction_invoice_877()
+        {
+            var e = TypedExample("2026-0010", InvoiceType.FinalConstructionInvoice).Build();
+            TestInvoices.AddTotals(e);
+            Assert.Equal("877", e.InvoiceTypeCode);
+            Write("type-877-final-construction-invoice.xml", e);
         }
     }
 }
