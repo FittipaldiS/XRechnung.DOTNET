@@ -342,6 +342,8 @@ namespace XRechnung.NET
         /// <returns>The completed <see cref="EInvoice"/> instance.</returns>
         public EInvoice Build(ERechnungSchemaType eRechnungSchemaType = ERechnungSchemaType.Xrechnung3_0)
         {
+            eInvoice.SchemaType = eRechnungSchemaType;
+
             switch (eRechnungSchemaType)
             {
                 case ERechnungSchemaType.Xrechnung3_0:
@@ -352,9 +354,9 @@ namespace XRechnung.NET
                 //    eInvoice.CustomizationId = EInvoice.XRechnung4CustomizationId;
                 //    return eInvoice;
 
-                //case ERechnungSchemaType.ZugFerd:
-                //    eInvoice.CustomizationId = EInvoice.ZugFerdCustomizationId;
-                //    return eInvoice;
+                case ERechnungSchemaType.ZugFerd:
+                    eInvoice.CustomizationId = EInvoice.ZugFerdCustomizationId;     // <-- 2. manca
+                    return eInvoice;
 
                 default:
                     throw new NotSupportedException($"Schema {eRechnungSchemaType} is not supported yet.");

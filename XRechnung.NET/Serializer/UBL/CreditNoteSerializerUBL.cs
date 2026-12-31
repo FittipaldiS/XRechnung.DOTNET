@@ -3,15 +3,16 @@ using System;
 using System.Collections;
 using System.Reflection;
 using System.Xml.Serialization;
+using XRechnung.NET.Model;
 
-namespace XRechnung.NET.Model
+namespace XRechnung.NET.Serializer.SerializerUBL
 {
     /// <summary>
     /// Writes and reads a credit note (type code 381). In UBL a credit note is its own document:
     /// root element CreditNote, and a few elements are named or placed differently than in an Invoice.
     /// The same <see cref="EInvoice"/> object is used; only the XML differs (see the table in the README).
     /// </summary>
-    internal static class CreditNoteSerializer
+    internal static class CreditNoteSerializerUBL
     {
         /// <summary>BT-3 code of a credit note.</summary>
         internal static readonly string Code = InvoiceType.CreditNote.ToCode();

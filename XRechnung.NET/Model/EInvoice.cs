@@ -1,7 +1,11 @@
 ﻿#nullable enable
+using System.Data;
 using System.Text;
 using System.Xml;
 using System.Xml.Serialization;
+using XRechnung.NET.Model.Enum;
+using XRechnung.NET.Serializer.CII;
+using XRechnung.NET.Serializer.SerializerUBL;
 
 namespace XRechnung.NET.Model
 {
@@ -13,19 +17,30 @@ namespace XRechnung.NET.Model
     [XmlRoot("Invoice", Namespace = UblNs.Invoice)]
     public class EInvoice
     {
+        public const string ZugFerdCustomizationId = "urn:cen.eu:en16931:2017";
+
         public const string XRechnung3CustomizationId = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
         public const string PeppolProfileId = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
 
-        private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(EInvoice));
+        private static readonly XmlSerializer SerializerUbl = new XmlSerializer(typeof(EInvoice));
 
-        internal bool IsCreditNote => InvoiceTypeCode == CreditNoteSerializer.Code;
+        internal bool IsCreditNoteUbl => InvoiceTypeCode == CreditNoteSerializerUBL.Code;
 
+        internal ERechnungSchemaType SchemaType { get; set; } = ERechnungSchemaType.Xrechnung3_0;
+
+
+        /// <summary>
+        /// Writes the invoice to the specified XML writer using the serializer for the configured schema type.
+        /// </summary>
+        /// <param name="xw">The XML writer to receive the serialized invoice.</param>
         private void Write(XmlWriter xw)
         {
-            if (IsCreditNote)
-                CreditNoteSerializer.Instance.Serialize(xw, CreditNoteSerializer.ToCreditNoteForm(this), Namespaces());
+            if (SchemaType == ERechnungSchemaType.ZugFerd)
+                CiiSerializer.Write(xw, this);
+            else if (IsCreditNoteUbl)
+                CreditNoteSerializerUBL.Instance.Serialize(xw, CreditNoteSerializerUBL.ToCreditNoteForm(this), Namespaces());
             else
-                Serializer.Serialize(xw, this, Namespaces());
+                SerializerUbl.Serialize(xw, this, Namespaces());
         }
 
         private static XmlSerializerNamespaces Namespaces()
@@ -67,8 +82,8 @@ namespace XRechnung.NET.Model
             {
                 xr.MoveToContent();
                 if (xr.LocalName == "CreditNote" && xr.NamespaceURI == UblNs.CreditNote)
-                    return CreditNoteSerializer.FromCreditNoteForm((EInvoice)CreditNoteSerializer.Instance.Deserialize(xr)!);
-                return (EInvoice)Serializer.Deserialize(xr)!;
+                    return CreditNoteSerializerUBL.FromCreditNoteForm((EInvoice)CreditNoteSerializerUBL.Instance.Deserialize(xr)!);
+                return (EInvoice)SerializerUbl.Deserialize(xr)!;
             }
         }
 
