@@ -6,7 +6,7 @@
 
         XRechnung4_0 = 2,
 
-        ZugFerd = 3,
+        ZugferdEN16931 = 3,
 
     }
 

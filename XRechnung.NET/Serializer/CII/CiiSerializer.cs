@@ -35,7 +35,7 @@ namespace XRechnung.NET.Serializer.CII
                 {
                     BusinessProcessSpecifiedDocumentContextParameter = Has(e.ProfileId) && e.ProfileId != EInvoice.PeppolProfileId
                    ? new() { Id = Id(e.ProfileId) }
-                   : null,   // BT-23
+                   : null,   // BT-2
                     GuidelineSpecifiedDocumentContextParameter = new() { Id = Id(e.CustomizationId) }                              // BT-24
                 },
                 ExchangedDocument = new()
@@ -165,7 +165,16 @@ namespace XRechnung.NET.Serializer.CII
         // Header: delivery
         // ---------------------------------------------------------------------
 
-        private static HeaderTradeDeliveryType? Delivery(EInvoice e)
+        /// <summary>
+        /// Creates the header trade delivery information (BG-13) for an electronic invoice.
+        /// </summary>
+        /// <remarks>
+        /// Never returns null: the element is mandatory in CII D16B (KoSIT), so it is written even if it is empty.
+        /// The ship-to party is created only when delivery party or delivery location information is available.
+        /// </remarks>
+        /// <param name="e">The electronic invoice containing delivery, despatch advice, and receiving advice details.</param>
+        /// <returns>The delivery object with ship-to party, delivery date and referenced advice documents; empty if the invoice has none of them.</returns>
+        private static HeaderTradeDeliveryType Delivery(EInvoice e)
         {
             var d = e.Delivery;
             TradePartyType? shipTo = null;
@@ -194,7 +203,9 @@ namespace XRechnung.NET.Serializer.CII
             // The element is optional since ZUGFeRD 2.6 and must not be empty.
             bool isEmpty = result.ShipToTradeParty == null && result.ActualDeliverySupplyChainEvent == null
                 && result.DespatchAdviceReferencedDocument == null && result.ReceivingAdviceReferencedDocument == null;
-            return isEmpty ? null : result;
+            //return isEmpty ? null : result;
+
+            return result; // never null, see remarks
         }
 
         // ---------------------------------------------------------------------

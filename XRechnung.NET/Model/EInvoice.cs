@@ -1,8 +1,8 @@
 ﻿#nullable enable
-using System.Data;
 using System.Text;
 using System.Xml;
 using System.Xml.Serialization;
+using XRechnung.NET.Cii;
 using XRechnung.NET.Model.Enum;
 using XRechnung.NET.Serializer.CII;
 using XRechnung.NET.Serializer.SerializerUBL;
@@ -10,14 +10,13 @@ using XRechnung.NET.Serializer.SerializerUBL;
 namespace XRechnung.NET.Model
 {
     /// <summary>
-    /// XRechnung / Peppol BIS Billing 3.0 invoice (UBL 2.1 Invoice). Each property is one XML node, in schema order,
-    /// with the EN 16931 term (BT-xx / BG-xx) in its comment.
-    /// Write it with <see cref="ToXml"/> or <see cref="Save(string)"/>, read one with <see cref="FromXml"/>.
+    /// Represents an electronic invoice for UBL and CII serialization.
     /// </summary>
+    /// <remarks>Supports XRechnung, Peppol, and ZUGFeRD invoice formats.</remarks>
     [XmlRoot("Invoice", Namespace = UblNs.Invoice)]
     public class EInvoice
     {
-        public const string ZugFerdCustomizationId = "urn:cen.eu:en16931:2017";
+        public const string ZugferdEN16931CustomizationId = "urn:cen.eu:en16931:2017";
 
         public const string XRechnung3CustomizationId = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
         public const string PeppolProfileId = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
@@ -26,8 +25,9 @@ namespace XRechnung.NET.Model
 
         internal bool IsCreditNoteUbl => InvoiceTypeCode == CreditNoteSerializerUBL.Code;
 
+        /// <summary>The format that ToXml() and Save() write. Set by FluentInvoice.Build() or FromXml().</summary>
+        [XmlIgnore]
         internal ERechnungSchemaType SchemaType { get; set; } = ERechnungSchemaType.Xrechnung3_0;
-
 
         /// <summary>
         /// Writes the invoice to the specified XML writer using the serializer for the configured schema type.
@@ -35,7 +35,7 @@ namespace XRechnung.NET.Model
         /// <param name="xw">The XML writer to receive the serialized invoice.</param>
         private void Write(XmlWriter xw)
         {
-            if (SchemaType == ERechnungSchemaType.ZugFerd)
+            if (SchemaType == ERechnungSchemaType.ZugferdEN16931)
                 CiiSerializer.Write(xw, this);
             else if (IsCreditNoteUbl)
                 CreditNoteSerializerUBL.Instance.Serialize(xw, CreditNoteSerializerUBL.ToCreditNoteForm(this), Namespaces());
@@ -51,7 +51,7 @@ namespace XRechnung.NET.Model
             return ns;
         }
 
-        /// <summary>Writes the invoice as UTF-8 XML (no BOM) with the prefixes cac and cbc.</summary>
+        /// <summary>Writes the invoice as UTF-8 XML (no BOM): UBL or CII, depending on the format given to FluentInvoice.Build().</summary>
         public string ToXml()
         {
             using (var sw = new Utf8StringWriter())
@@ -74,15 +74,27 @@ namespace XRechnung.NET.Model
             using (var fs = File.Create(path)) Save(fs);
         }
 
-        /// <summary>Reads a UBL invoice. Nodes that this model does not have are ignored.</summary>
+        /// <summary>Reads an invoice as UBL (XRechnung) or CII (ZUGFeRD). Nodes that this model does not have are ignored.</summary>
         public static EInvoice FromXml(string xml)
         {
             using (var sr = new StringReader(xml))
             using (var xr = XmlReader.Create(sr))
             {
                 xr.MoveToContent();
+
+                // CII (ZUGFeRD)
+                if (xr.LocalName == "CrossIndustryInvoice")
+                {
+                    var invoice = CiiReader.Read(xr);
+                    invoice.SchemaType = ERechnungSchemaType.ZugferdEN16931;
+                    return invoice;
+                }
+
+                // UBL credit note
                 if (xr.LocalName == "CreditNote" && xr.NamespaceURI == UblNs.CreditNote)
                     return CreditNoteSerializerUBL.FromCreditNoteForm((EInvoice)CreditNoteSerializerUBL.Instance.Deserialize(xr)!);
+
+                // UBL invoice
                 return (EInvoice)SerializerUbl.Deserialize(xr)!;
             }
         }

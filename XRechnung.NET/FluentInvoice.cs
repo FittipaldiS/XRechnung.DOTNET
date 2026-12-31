@@ -337,9 +337,12 @@ namespace XRechnung.NET
         }
 
         /// <summary>
-        /// Returns the configured electronic invoice.
+        /// Returns the invoice, configured for the given e-invoice format.
+        /// If no format is specified, an XRechnung 3.0 (UBL) is produced.
         /// </summary>
-        /// <returns>The completed <see cref="EInvoice"/> instance.</returns>
+        /// <param name="eRechnungSchemaType">The e-invoice schema to apply.</param>
+        /// <returns>The configured e-invoice.</returns>
+        /// <exception cref="NotSupportedException">The specified schema is not supported.</exception>
         public EInvoice Build(ERechnungSchemaType eRechnungSchemaType = ERechnungSchemaType.Xrechnung3_0)
         {
             eInvoice.SchemaType = eRechnungSchemaType;
@@ -354,8 +357,8 @@ namespace XRechnung.NET
                 //    eInvoice.CustomizationId = EInvoice.XRechnung4CustomizationId;
                 //    return eInvoice;
 
-                case ERechnungSchemaType.ZugFerd:
-                    eInvoice.CustomizationId = EInvoice.ZugFerdCustomizationId;     // <-- 2. manca
+                case ERechnungSchemaType.ZugferdEN16931:
+                    eInvoice.CustomizationId = EInvoice.ZugferdEN16931CustomizationId;
                     return eInvoice;
 
                 default:
